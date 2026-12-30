@@ -18,8 +18,8 @@
 #
 #   VERSION=2026.12.14 ENGINE=podman .github/pypi/build.sh
 #
-# Steps, all by default: image (the only one that uses the network), wheel, test.
-# The wheel goes to dist/.
+# Steps, the first three by default: image, wheel, test, testpypi. Only image and
+# testpypi use the network. The wheel goes to dist/.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -50,11 +50,18 @@ test_wheel() {
       && python /pypi/verify.py'
 }
 
+# Tests the wheel that people get from TestPyPI, after its upload.
+testpypi() {
+  "${ENGINE[@]}" run --rm --network=host \
+    -e VERSION="${VERSION:?the version to test}" \
+    -v "$PWD:/src:ro" "$TEST_IMAGE" bash /src/.github/pypi/from_testpypi.sh
+}
+
 steps=("$@")
 [[ ${#steps[@]} -gt 0 ]] || steps=(image wheel test)
 for step in "${steps[@]}"; do
   case $step in
-    image | wheel) "$step" ;;
+    image | wheel | testpypi) "$step" ;;
     test) test_wheel ;;
     *) echo "unknown step: $step" >&2; exit 2 ;;
   esac

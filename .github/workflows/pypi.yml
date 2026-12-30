@@ -5,11 +5,12 @@
 
 name: PyPI wheel
 
-# Builds and tests the fbthrift wheel. Each release tag also publishes it to PyPI.
+# Builds and tests the fbthrift wheel. A push to a branch then publishes it to
+# TestPyPI, and tests it again from there. A release tag publishes it to PyPI.
 #
 # Publishing uses trusted publishing, so this repository stores no token. PyPI
 # needs a trusted publisher for this repository, this file, and the environment
-# pypi. A required reviewer on that environment, in the repository's settings,
+# pypi. TestPyPI needs one too, for the environment testpypi. A required reviewer on that environment, in the repository's settings,
 # makes each release wait for an approval. See
 # https://docs.pypi.org/trusted-publishers/.
 
@@ -18,9 +19,13 @@ on:
     paths: &paths
     - .github/pypi/**
     - .github/workflows/pypi.yml
+    - thrift/lib/pypi_wheel.py
+    - thrift/lib/python/CMakeLists.txt
+    - thrift/lib/python/PYPI_README.md
+    - thrift/lib/setup.py
   push:
     branches:
-    - main
+    - '**'
     tags:
     - v*
     # GitHub ignores the paths for a tag, so every release tag runs this.
@@ -33,6 +38,8 @@ jobs:
   wheel:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
     - uses: actions/checkout@v6
 
@@ -40,15 +47,20 @@ jobs:
       run: sudo rm -rf /usr/local/lib/android
 
     # The release tag v2026.12.14.00 becomes the version 2026.12.14.
+    # TestPyPI takes each version only once, so every other run needs its own:
+    # the first attempt of run 7 on that day is 2026.12.14.dev701.
     - name: Choose the version
+      id: version
       run: |
         if [[ $GITHUB_REF == refs/tags/v* ]]; then
           version=${GITHUB_REF_NAME#v}
           version=${version%.00}
         else
-          version=$(date -u +%Y.%m.%d).dev0
+          attempt=$(printf %02d "$GITHUB_RUN_ATTEMPT")
+          version=$(date -u +%Y.%m.%d).dev$GITHUB_RUN_NUMBER$attempt
         fi
         echo "VERSION=$version" >> "$GITHUB_ENV"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
 
     # The same script builds the wheel on any machine with docker or podman.
     - name: Download and build what the wheel needs
@@ -66,9 +78,40 @@ jobs:
         path: dist/*.whl
         if-no-files-found: error
 
+  testpypi:
+    needs: wheel
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: testpypi
+    permissions:
+      id-token: write  #  to prove to the index which workflow this is
+    steps:
+    # This job can publish, so its actions are pinned to exact commits.
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      with:
+        name: fbthrift-wheel
+        path: dist
+
+    - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+      with:
+        repository-url: https://test.pypi.org/legacy/
+
+  from-testpypi:
+    needs: [wheel, testpypi]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Install the wheel from TestPyPI and test it
+      run: .github/pypi/build.sh testpypi
+      env:
+        VERSION: ${{ needs.wheel.outputs.version }}
+
   publish:
     needs: wheel
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && github.repository == 'meta/fbthrift'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: pypi
