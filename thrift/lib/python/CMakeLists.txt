@@ -370,12 +370,18 @@ endif ()
 # First, run Thrift compiler on metadata.thrift. thrift-python runtime
 # depends on apache.thrift.metadata package, which is created and
 # installed later in setup.py.
+#
+# avoid_enum_metadata_circular_reference matches the Buck build of
+# //thrift/lib/thrift:metadata. Without it, the generated thrift_enums module
+# imports thrift_types at load time, which imports thrift_abstract_types,
+# which imports thrift_enums again, so importing thrift_enums first fails.
 ###
 add_custom_target(
   generate_apache_thrift_metadata_python
   COMMAND
     ${THRIFT_COMPILER} -I ${CMAKE_SOURCE_DIR} --out . --gen
-    "mstch_python:include_prefix=thrift" ${_lib_dir}/thrift/metadata.thrift
+    "mstch_python:include_prefix=thrift,avoid_enum_metadata_circular_reference"
+    ${_lib_dir}/thrift/metadata.thrift
   COMMAND ${CMAKE_COMMAND} -E make_directory ${_cybld}/apache/thrift/metadata
   WORKING_DIRECTORY ${_cybld}
   BYPRODUCTS ${_cybld}/apache/thrift/metadata/thrift_abstract_types.py
