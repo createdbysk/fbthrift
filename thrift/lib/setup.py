@@ -20,8 +20,10 @@
 import os
 import shutil
 import sys
+from pathlib import Path
 
 import Cython
+import pypi_wheel
 from Cython.Build import cythonize
 from Cython.Compiler import Options
 from setuptools import Extension, setup
@@ -603,14 +605,31 @@ else:
     if build_tests:
         packages.extend(["thrift.lib.python.client", "thrift.lib.python.client.test"])
 
-    setup(
+    # Other builds edit the name and version lines, so keep their exact text.
+    wheel_options = dict(  # noqa: C408
         name="thrift",
         version="0.0.1",
         packages=packages,
+    )
+    # bdist_wheel packages everything under build/lib, so builds that package
+    # different modules must not share one.
+    build_base = "build" if build_tests else "build-notests"
+    pypi_version = os.environ.get("THRIFT_PYPI_VERSION")
+    if pypi_version:
+        exts = [ext for ext in exts if pypi_wheel.is_available(ext.name)]
+        wheel_options = pypi_wheel.setup_options(
+            version=pypi_version,
+            packages=packages,
+            python=f"{sys.version_info.major}.{sys.version_info.minor}",
+            readme=Path("PYPI_README.md").read_text(encoding="utf-8"),
+            compiler=os.environ["THRIFT_PYPI_COMPILER"],
+        )
+        build_base += "-pypi"
+
+    setup(
+        **wheel_options,
         package_data={"": ["*.pxd", "*.h", "*.so"]},
-        # bdist_wheel packages everything under build/lib, so a tests-off
-        # build must not reuse the one a tests-on build filled.
-        options={"build": {"build_base": "build" if build_tests else "build-notests"}},
+        options={"build": {"build_base": build_base}},
         setup_requires=["cython"],
         zip_safe=False,
         ext_modules=cythonize(

@@ -792,6 +792,27 @@ if (NOT _setup_py_parallel_jobs)
   cmake_host_system_information(RESULT _setup_py_parallel_jobs
                                 QUERY NUMBER_OF_LOGICAL_CORES)
 endif ()
+# Off by default, because other projects look for the wheel named thrift.
+set(THRIFT_PYTHON_PYPI_VERSION ""
+    CACHE STRING "Build the fbthrift wheel for PyPI, with this version.")
+set(_wheel_dir "${_cybld}/dist")
+set(_repaired_wheel_dir "${_cybld}/dist_self_contained")
+set(_bdist_wheel_options "")
+set(_wheel_compiler "")
+set(_auditwheel_strip "")
+if (THRIFT_PYTHON_PYPI_VERSION)
+  # Its own folders, so that a tree which built one wheel never repairs or
+  # installs it with the other.
+  set(_wheel_dir "${_cybld}/dist-pypi")
+  set(_repaired_wheel_dir "${_cybld}/dist_self_contained-pypi")
+  set(_bdist_wheel_options --dist-dir "${_wheel_dir}")
+  configure_file("${PROJECT_SOURCE_DIR}/LICENSE" "${_cybld}/LICENSE" COPYONLY)
+  configure_file(PYPI_README.md "${_cybld}/PYPI_README.md" COPYONLY)
+  # The bindings need generated code, so this target is already built by then.
+  set(_wheel_compiler "$<TARGET_FILE:${THRIFT_COMPILER}>")
+  # folly has debug info even in a Release build.
+  set(_auditwheel_strip --strip)
+endif ()
 add_custom_command(
   TARGET thrift_python_and_py3_bindings
   COMMAND
@@ -799,9 +820,11 @@ add_custom_command(
     "CXXFLAGS=${CMAKE_CXX_FLAGS}" "CC=${_setup_py_cc}" "CXX=${_setup_py_cxx}"
     "LDFLAGS=${SETUP_LDFLAGS}" "CYTHON_INCLUDE_PATH=${cython_include_path}"
     "LIBRARY_DIRS=${library_dirs_str}"
-    "THRIFT_BUILD_TESTS=${_setup_py_build_tests}" ${Python3_EXECUTABLE}
+    "THRIFT_BUILD_TESTS=${_setup_py_build_tests}"
+    "THRIFT_PYPI_VERSION=${THRIFT_PYTHON_PYPI_VERSION}"
+    "THRIFT_PYPI_COMPILER=${_wheel_compiler}" ${Python3_EXECUTABLE}
     ${_lib_dir}/setup.py -v build_ext --parallel ${_setup_py_parallel_jobs}
-    bdist_wheel ${_libpython_option}
+    bdist_wheel ${_libpython_option} ${_bdist_wheel_options}
   WORKING_DIRECTORY ${_cybld})
 
 # Run auditwheel repair to make the wheel self-contained
@@ -813,22 +836,23 @@ if (APPLE)
       ${Python3_EXECUTABLE} -m delocate.cmd.delocate_wheel -w)
 else ()
   set(repair_wheel "LD_LIBRARY_PATH=${library_dirs_str}"
-      ${Python3_EXECUTABLE} -m auditwheel repair --wheel-dir)
+      ${Python3_EXECUTABLE} -m auditwheel repair ${_auditwheel_strip}
+      --wheel-dir)
 endif ()
 add_custom_command(
   TARGET thrift_python_and_py3_bindings
-  COMMAND ${CMAKE_COMMAND} -E make_directory "${_cybld}/dist_self_contained"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "${_repaired_wheel_dir}"
   COMMAND ${CMAKE_COMMAND} -E env ${repair_wheel}
-          "${_cybld}/dist_self_contained" "${_cybld}/dist/*.whl"
+          "${_repaired_wheel_dir}" "${_wheel_dir}/*.whl"
   WORKING_DIRECTORY ${_cybld})
 
 # Install the self-contained wheel to the install prefix
 # for users to pip install
-# The wheel is processed by auditwheel to ${_cybld}/dist_self_contained/
+# The wheel is processed by auditwheel to ${_repaired_wheel_dir}/
 # Destination stays literal (not CMAKE_INSTALL_DATADIR): out-of-tree consumers
 # glob this path directly and cannot observe that variable.
 install(
-  DIRECTORY "${_cybld}/dist_self_contained/"
+  DIRECTORY "${_repaired_wheel_dir}/"
   DESTINATION share/thrift/wheels
   FILES_MATCHING
   PATTERN "*.whl")
