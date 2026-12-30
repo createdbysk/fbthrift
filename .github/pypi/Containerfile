@@ -1,0 +1,83 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+# Everything the PyPI wheel needs, downloaded and checked, so that compile.sh
+# runs with no network. build.sh uses this file, on GitHub and anywhere else.
+
+# PyPI's image for wheels that work with glibc 2.28 and later. The digest keeps
+# every build on the same one.
+FROM quay.io/pypa/manylinux_2_28_x86_64@sha256:277f0f39fe27975b3e40beaab66f459089f574bd0429b84baa319052a9fada8a
+
+ARG PYTHON=cp312-cp312
+ENV PATH=/opt/python/${PYTHON}/bin:${PATH}
+ENV GETDEPS="python /src/fbthrift/tool/fbcode_builder/getdeps.py --allow-system-packages --scratch-path=/scratch"
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+
+COPY .github/pypi/requirements.txt /src/requirements.txt
+RUN python -m pip install --no-cache-dir --require-hashes -r /src/requirements.txt
+
+# Only the build tool, so that a source change does not repeat these steps.
+# lz4 and snappy keep their licenses with their documentation, which the image
+# otherwise leaves out.
+COPY tool /src/fbthrift/tool
+RUN sed -i '/^tsflags=nodocs/d' /etc/dnf/dnf.conf \
+  && $GETDEPS install-system-deps --recursive fbthrift-python \
+  && $GETDEPS install-system-deps --recursive patchelf \
+  && dnf install -y perl-core \
+  && dnf reinstall -y lz4-libs snappy \
+  && dnf clean all
+
+# Keep libiberty and libaio out of the wheel. folly and fbthrift treat both as
+# optional, but folly's source uses libiberty whenever its header exists. The
+# build tool still sees the packages as installed.
+RUN rpm -ql binutils-devel libaio-devel \
+  | grep -E '/include/(libiberty/.*|libiberty|demangle|libaio)(\.h)?$|/lib(iberty|aio)\.(a|so)$' \
+  | xargs -r rm -fv
+
+# The image's OpenSSL, zstd, and xz are too old or have open security problems.
+# Build newer ones, and remove the image's development files so that nothing
+# compiles against one version and links the other.
+RUN rpm -ql openssl-devel libzstd-devel xz-devel \
+  | grep -E '^/usr/(include/|lib64/.*\.(so|pc)$)' \
+  | while read -r f; do if [[ ! -d $f ]]; then rm -f "$f"; fi; done
+
+RUN mkdir -p /src/third_party && cd /src/third_party \
+  && curl -sSfL --retry 3 \
+    -O https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz \
+    -O https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz \
+    -O https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz \
+  && printf '%s  %s\n' \
+    809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03 openssl-3.5.10.tar.gz \
+    2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8 zstd-1.6.0.tar.gz \
+    7393bd41ebac79c9817547f27b599a55db5574978f5902453f5a9e6665fec789 xz-5.8.5.tar.gz \
+    | sha256sum -c - \
+  && for f in *.tar.gz; do tar -xzf "$f" && rm "$f"; done
+
+# Debian and Red Hat systems both keep trusted certificates in /etc/ssl.
+RUN cd /src/third_party/openssl-3.5.10 \
+  && ./Configure linux-x86_64 --prefix=/usr/local --libdir=lib \
+    --openssldir=/etc/ssl shared no-tests no-docs \
+  && make -s -j"$(nproc)" && make -s install_sw && make -s clean \
+  && rm /usr/local/lib/lib{ssl,crypto}.a && ldconfig
+
+# zstd and xz replace the image's copies. auditwheel looks in /usr/lib64 first,
+# so it would bundle an old copy that stayed there.
+RUN make -s -C /src/third_party/zstd-1.6.0/lib -j"$(nproc)" install \
+    PREFIX=/usr LIBDIR=/usr/lib64 \
+  && make -s -C /src/third_party/zstd-1.6.0 clean \
+  && rm /usr/lib64/libzstd.a /usr/lib64/libzstd.so.1.4.4 && ldconfig
+
+RUN cd /src/third_party/xz-5.8.5 \
+  && ./configure --quiet --prefix=/usr --libdir=/usr/lib64 --disable-static --disable-xz \
+    --disable-xzdec --disable-lzmadec --disable-lzmainfo --disable-scripts \
+    --disable-doc --disable-nls \
+  && make -s -j"$(nproc)" install && make -s clean \
+  && rm /usr/lib64/liblzma.so.5.2.4 && ldconfig
+
+COPY . /src/fbthrift
+RUN $GETDEPS fetch --no-tests --recursive \
+  --src-dir=fbthrift-python:/src/fbthrift fbthrift-python
+
+CMD ["/src/fbthrift/.github/pypi/compile.sh"]

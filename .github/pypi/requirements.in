@@ -1,0 +1,5 @@
+auditwheel==6.8.2
+cmake>=3.31,<3.32
+cython==3.3.2
+setuptools==84.2.1
+wheel==0.48.0

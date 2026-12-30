@@ -1,0 +1,84 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+name: PyPI wheel
+
+# Builds and tests the fbthrift wheel. Each release tag also publishes it to PyPI.
+#
+# Publishing uses trusted publishing, so this repository stores no token. PyPI
+# needs a trusted publisher for this repository, this file, and the environment
+# pypi. A required reviewer on that environment, in the repository's settings,
+# makes each release wait for an approval. See
+# https://docs.pypi.org/trusted-publishers/.
+
+on:
+  pull_request:
+    paths: &paths
+    - .github/pypi/**
+    - .github/workflows/pypi.yml
+  push:
+    branches:
+    - main
+    tags:
+    - v*
+    # GitHub ignores the paths for a tag, so every release tag runs this.
+    paths: *paths
+
+permissions:
+  contents: read  #  to fetch code (actions/checkout)
+
+jobs:
+  wheel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Free up disk space
+      run: sudo rm -rf /usr/local/lib/android
+
+    # The release tag v2026.12.14.00 becomes the version 2026.12.14.
+    - name: Choose the version
+      run: |
+        if [[ $GITHUB_REF == refs/tags/v* ]]; then
+          version=${GITHUB_REF_NAME#v}
+          version=${version%.00}
+        else
+          version=$(date -u +%Y.%m.%d).dev0
+        fi
+        echo "VERSION=$version" >> "$GITHUB_ENV"
+
+    # The same script builds the wheel on any machine with docker or podman.
+    - name: Download and build what the wheel needs
+      run: .github/pypi/build.sh image
+
+    - name: Build the wheel, with no network
+      run: .github/pypi/build.sh wheel
+
+    - name: Test the wheel in a clean container
+      run: .github/pypi/build.sh test
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: fbthrift-wheel
+        path: dist/*.whl
+        if-no-files-found: error
+
+  publish:
+    needs: wheel
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: pypi
+    permissions:
+      id-token: write  #  to prove to the index which workflow this is
+    steps:
+    # This job can publish, so its actions are pinned to exact commits.
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      with:
+        name: fbthrift-wheel
+        path: dist
+
+    - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
