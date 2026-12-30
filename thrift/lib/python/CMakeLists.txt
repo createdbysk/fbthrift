@@ -12,7 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
+find_package(Python3 COMPONENTS Interpreter Development)
+if (NOT Python3_FOUND)
+  # The manylinux images ship no libpython, and extensions do not need it.
+  find_package(Python3 COMPONENTS Interpreter Development.Module REQUIRED)
+endif ()
 
 # Set FOLLY_PYTHON_SITE_PACKAGES for Cython .pxd files
 # (folly.pxd, iobuf.pxd, etc.)
@@ -251,7 +255,11 @@ set(wangle_incs
 set(glog_include_dirs
     "$<JOIN:$<TARGET_PROPERTY:glog::glog,INTERFACE_INCLUDE_DIRECTORIES>,:>")
 
-get_filename_component(python_libname ${Python3_LIBRARIES} NAME)
+set(_libpython_option "")
+if (Python3_LIBRARIES)
+  get_filename_component(python_libname ${Python3_LIBRARIES} NAME)
+  set(_libpython_option --libpython ${python_libname})
+endif ()
 
 # Create colon-separated include path for CYTHON_INCLUDE_PATH env var
 # mvfst include directories
@@ -320,8 +328,10 @@ foreach (pkg ${dep_prefixes})
   endif ()
 endforeach ()
 list(APPEND all_lib_dirs "/usr/lib64")
-get_filename_component(python_lib ${Python3_LIBRARIES} DIRECTORY)
-list(APPEND all_lib_dirs "${python_lib}")
+if (Python3_LIBRARIES)
+  get_filename_component(python_lib ${Python3_LIBRARIES} DIRECTORY)
+  list(APPEND all_lib_dirs "${python_lib}")
+endif ()
 
 # Join all library directories with colons for -L flags and LIBRARY_DIRS
 list(JOIN all_lib_dirs ":" library_dirs_str)
@@ -785,7 +795,7 @@ add_custom_command(
     "LIBRARY_DIRS=${library_dirs_str}"
     "THRIFT_BUILD_TESTS=${_setup_py_build_tests}" ${Python3_EXECUTABLE}
     ${_lib_dir}/setup.py -v build_ext --parallel ${_setup_py_parallel_jobs}
-    bdist_wheel --libpython ${python_libname}
+    bdist_wheel ${_libpython_option}
   WORKING_DIRECTORY ${_cybld})
 
 # Run auditwheel repair to make the wheel self-contained

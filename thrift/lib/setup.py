@@ -147,9 +147,13 @@ if "--api-only" in sys.argv:
     )
 
 else:
-    python_lib_idx = sys.argv.index("--libpython")
-    python_lib = os.path.splitext(sys.argv[python_lib_idx + 1])[0][len("lib") :]
-    del sys.argv[python_lib_idx : python_lib_idx + 2]
+    # CMake leaves this option out when Python ships no libpython.
+    python_libs = []
+    if "--libpython" in sys.argv:
+        python_lib_idx = sys.argv.index("--libpython")
+        python_lib = os.path.splitext(sys.argv[python_lib_idx + 1])[0]
+        python_libs.append(python_lib[len("lib") :])
+        del sys.argv[python_lib_idx : python_lib_idx + 2]
 
     # Library search paths from CMakeLists (passed via LIBRARY_DIRS env var)
     lib_search_paths = os.environ.get("LIBRARY_DIRS", "").split(":")
@@ -198,7 +202,7 @@ else:
         "library_dirs": lib_search_paths,  # Tell linker where to find dynamic libraries
         # On macOS, the interpreter that loads an extension provides Python's
         # symbols, and a linked libpython would be a second, uninitialized one.
-        "libraries": dynamic_libs + ([] if sys.platform == "darwin" else [python_lib]),
+        "libraries": dynamic_libs + ([] if sys.platform == "darwin" else python_libs),
         "extra_compile_args": ["-std=c++20", "-fcoroutines"],
         "extra_link_args": extra_link_args,
     }
