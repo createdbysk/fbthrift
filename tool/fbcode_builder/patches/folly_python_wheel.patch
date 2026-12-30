@@ -1,0 +1,20 @@
+diff --git a/cmake/folly-deps.cmake b/cmake/folly-deps.cmake
+--- a/cmake/folly-deps.cmake
++++ b/cmake/folly-deps.cmake
+@@ -559,8 +559,14 @@
+ if (PYTHON_EXTENSIONS)
+   find_package(
+     Python3
+-    COMPONENTS Interpreter Development
+-    REQUIRED)
++    COMPONENTS Interpreter Development)
++  if (NOT Python3_FOUND)
++    # The manylinux images ship no libpython, and extensions do not need it.
++    find_package(
++      Python3
++      COMPONENTS Interpreter Development.Module
++      REQUIRED)
++  endif ()
+   find_package(Cython 0.26 REQUIRED)
+ endif ()
+ 

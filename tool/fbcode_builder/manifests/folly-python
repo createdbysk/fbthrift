@@ -10,6 +10,7 @@ repo_url = https://github.com/facebook/folly.git
 
 [build]
 builder = cmake
+patchfile = folly_python_wheel.patch
 job_weight_mib = 1024
 
 [build.not(os=linux)]
