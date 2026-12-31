@@ -1,9 +1,19 @@
 # fbthrift
 
-The Thrift compiler and Python runtime from
-[fbthrift](https://github.com/meta/fbthrift), Meta's branch of Thrift. The
-compiler turns `.thrift` files into Python. The runtime gives that code
-serialization and an asyncio client and server.
+Thrift is a serialization and RPC framework for communication between services.
+You describe your data and services in a `.thrift` file, and the compiler
+generates the code. Most services at Meta use Thrift for RPC, and some storage
+systems use it to store records on disk.
+
+fbthrift is Meta's fork of Thrift. It is not a distribution of
+[Apache Thrift](https://thrift.apache.org/). Meta released it as open source in
+February 2014. It closely tracked Apache Thrift at first and has since evolved in
+new directions.
+
+This package has the Thrift compiler and the Python runtime from
+[fbthrift](https://github.com/meta/fbthrift). The compiler turns `.thrift` files
+into Python. The runtime gives that code serialization and an asyncio client and
+server.
 
 ```
 pip install fbthrift

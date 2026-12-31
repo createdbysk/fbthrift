@@ -14,7 +14,7 @@
 
 find_package(Python3 COMPONENTS Interpreter Development)
 if (NOT Python3_FOUND)
-  # The manylinux images ship no libpython, and extensions do not need it.
+  # The check above did not find libpython, so fall back to going without it.
   find_package(Python3 COMPONENTS Interpreter Development.Module REQUIRED)
 endif ()
 
@@ -801,10 +801,15 @@ set(_bdist_wheel_options "")
 set(_wheel_compiler "")
 set(_auditwheel_strip "")
 if (THRIFT_PYTHON_PYPI_VERSION)
-  # Its own folders, so that a tree which built one wheel never repairs or
-  # installs it with the other.
-  set(_wheel_dir "${_cybld}/dist-pypi")
-  set(_repaired_wheel_dir "${_cybld}/dist_self_contained-pypi")
+  if (THRIFT_TESTS)
+    message(
+      FATAL_ERROR "The wheel for PyPI holds no tests. Set THRIFT_TESTS=OFF.")
+  endif ()
+  # Each version has its own folders, so that a tree which built another wheel
+  # never repairs or installs it with this one.
+  set(_wheel_dir "${_cybld}/dist-pypi-${THRIFT_PYTHON_PYPI_VERSION}")
+  set(_repaired_wheel_dir
+      "${_cybld}/dist_self_contained-pypi-${THRIFT_PYTHON_PYPI_VERSION}")
   set(_bdist_wheel_options --dist-dir "${_wheel_dir}")
   configure_file("${PROJECT_SOURCE_DIR}/LICENSE" "${_cybld}/LICENSE" COPYONLY)
   configure_file(PYPI_README.md "${_cybld}/PYPI_README.md" COPYONLY)
@@ -812,6 +817,9 @@ if (THRIFT_PYTHON_PYPI_VERSION)
   set(_wheel_compiler "$<TARGET_FILE:${THRIFT_COMPILER}>")
   # folly has debug info even in a Release build.
   set(_auditwheel_strip --strip)
+else ()
+  # A build for PyPI may have left it, and setuptools would pick it up.
+  file(REMOVE "${_cybld}/LICENSE")
 endif ()
 add_custom_command(
   TARGET thrift_python_and_py3_bindings

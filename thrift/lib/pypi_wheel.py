@@ -39,8 +39,11 @@ def is_available(module):
 
 class BuildAvailablePy(build_py):
     def find_package_modules(self, package, package_dir):
-        found = super().find_package_modules(package, package_dir)
-        return [m for m in found if is_available(f"{m[0]}.{m[1]}")]
+        return [
+            (parent, name, path)
+            for parent, name, path in super().find_package_modules(package, package_dir)
+            if is_available(f"{parent}.{name}")
+        ]
 
 
 class BuildPrograms(Command):
@@ -82,7 +85,7 @@ def setup_options(version, packages, python, readme, compiler):
             "build_py": BuildAvailablePy,
             "build_scripts": BuildPrograms,
         },
-        "description": "Thrift compiler and Python runtime from fbthrift, Meta's branch of Thrift",
+        "description": "Thrift compiler and Python runtime from fbthrift, Meta's fork of Thrift",
         "long_description": readme,
         "long_description_content_type": "text/markdown",
         "license": "Apache-2.0",

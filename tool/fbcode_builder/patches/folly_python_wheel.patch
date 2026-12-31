@@ -9,7 +9,7 @@ diff --git a/cmake/folly-deps.cmake b/cmake/folly-deps.cmake
 -    REQUIRED)
 +    COMPONENTS Interpreter Development)
 +  if (NOT Python3_FOUND)
-+    # The manylinux images ship no libpython, and extensions do not need it.
++    # The check above did not find libpython, so fall back to going without it.
 +    find_package(
 +      Python3
 +      COMPONENTS Interpreter Development.Module
