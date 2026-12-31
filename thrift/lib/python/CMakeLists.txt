@@ -795,6 +795,7 @@ endif ()
 # Off by default, because other projects look for the wheel named thrift.
 set(THRIFT_PYTHON_PYPI_VERSION ""
     CACHE STRING "Build the fbthrift wheel for PyPI, with this version.")
+set(_pypi_version "")
 set(_wheel_dir "${_cybld}/dist")
 set(_repaired_wheel_dir "${_cybld}/dist_self_contained")
 set(_bdist_wheel_options "")
@@ -805,6 +806,8 @@ if (THRIFT_PYTHON_PYPI_VERSION)
     message(
       FATAL_ERROR "The wheel for PyPI holds no tests. Set THRIFT_TESTS=OFF.")
   endif ()
+  # setup.py gets a version only from here, so OFF means off there too.
+  set(_pypi_version "${THRIFT_PYTHON_PYPI_VERSION}")
   # Each version has its own folders, so that a tree which built another wheel
   # never repairs or installs it with this one.
   set(_wheel_dir "${_cybld}/dist-pypi-${THRIFT_PYTHON_PYPI_VERSION}")
@@ -829,7 +832,7 @@ add_custom_command(
     "LDFLAGS=${SETUP_LDFLAGS}" "CYTHON_INCLUDE_PATH=${cython_include_path}"
     "LIBRARY_DIRS=${library_dirs_str}"
     "THRIFT_BUILD_TESTS=${_setup_py_build_tests}"
-    "THRIFT_PYPI_VERSION=${THRIFT_PYTHON_PYPI_VERSION}"
+    "THRIFT_PYPI_VERSION=${_pypi_version}"
     "THRIFT_PYPI_COMPILER=${_wheel_compiler}" ${Python3_EXECUTABLE}
     ${_lib_dir}/setup.py -v build_ext --parallel ${_setup_py_parallel_jobs}
     bdist_wheel ${_libpython_option} ${_bdist_wheel_options}

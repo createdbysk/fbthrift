@@ -39,7 +39,7 @@ cython_include_path = os.environ.get("CYTHON_INCLUDE_PATH", "")
 # python/CMakeLists.txt.
 include_dirs = [p for p in cython_include_path.split(":") if p] + ["."]
 
-if "--api-only" in sys.argv:
+if "--api-only" in sys.argv:  # noqa: C901
     if include_dirs:
         # Create CompilationOptions with include_path
         # This allows Cython to find folly .pxd files during compilation

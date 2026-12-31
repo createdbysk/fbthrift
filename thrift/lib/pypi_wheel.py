@@ -18,6 +18,7 @@ THRIFT_PYTHON_PYPI_VERSION in thrift/lib/python/CMakeLists.txt turns this on.
 """
 
 from pathlib import Path
+from typing import TypedDict
 
 from setuptools import Command
 from setuptools.command.build_py import build_py
@@ -32,13 +33,15 @@ UNAVAILABLE_MODULES = (
 )
 
 
-def is_available(module):
+def is_available(module: str) -> bool:
     package = module.rpartition(".")[0]
     return module not in UNAVAILABLE_MODULES and package not in UNAVAILABLE_PACKAGES
 
 
 class BuildAvailablePy(build_py):
-    def find_package_modules(self, package, package_dir):
+    def find_package_modules(
+        self, package: str, package_dir: str
+    ) -> list[tuple[str, str, str]]:
         return [
             (parent, name, path)
             for parent, name, path in super().find_package_modules(package, package_dir)
@@ -51,23 +54,41 @@ class BuildPrograms(Command):
 
     user_options = []
 
-    def initialize_options(self):
+    def initialize_options(self) -> None:
         self.build_dir = None
 
-    def finalize_options(self):
+    def finalize_options(self) -> None:
         self.set_undefined_options("build", ("build_scripts", "build_dir"))
 
-    def get_source_files(self):
+    def get_source_files(self) -> list[str]:
         # setuptools asks for these. A compiled program is not a source file.
         return []
 
-    def run(self):
+    def run(self) -> None:
         self.mkpath(self.build_dir)
         for program in self.distribution.scripts:
             self.copy_file(program, str(Path(self.build_dir, Path(program).name)))
 
 
-def setup_options(version, packages, python, readme, compiler):
+class SetupOptions(TypedDict):
+    name: str
+    version: str
+    packages: list[str]
+    exclude_package_data: dict[str, list[str]]
+    scripts: list[str]
+    cmdclass: dict[str, type[Command]]
+    description: str
+    long_description: str
+    long_description_content_type: str
+    license: str
+    python_requires: str
+    url: str
+    classifiers: list[str]
+
+
+def setup_options(
+    version: str, packages: list[str], python: str, readme: str, compiler: str
+) -> SetupOptions:
     """The setup() arguments that replace the default ones.
 
     python is the version that builds the wheel, such as 3.12, and compiler is the
@@ -89,7 +110,6 @@ def setup_options(version, packages, python, readme, compiler):
         "long_description": readme,
         "long_description_content_type": "text/markdown",
         "license": "Apache-2.0",
-        "license_files": ["LICENSE"],
         # The extensions use CPython's internal object layout, so a wheel works
         # only with the version that built it.
         "python_requires": f"=={python}.*",

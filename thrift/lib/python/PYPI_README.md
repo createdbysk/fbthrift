@@ -59,4 +59,4 @@ print(deserialize(Item, data))
 - `thrift.python.any` and `thrift.python.schema` are not included yet.
 
 fbthrift is licensed under Apache 2.0. The wheel also bundles other open-source
-libraries; their licenses are inside it.
+libraries.
