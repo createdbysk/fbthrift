@@ -792,7 +792,9 @@ if (NOT _setup_py_parallel_jobs)
   cmake_host_system_information(RESULT _setup_py_parallel_jobs
                                 QUERY NUMBER_OF_LOGICAL_CORES)
 endif ()
-# Off by default, because other projects look for the wheel named thrift.
+# Set THRIFT_PYTHON_PYPI_VERSION to a version, such as 2026.12.14, to build the
+# wheel for PyPI. Empty by default, because other projects look for the wheel
+# named thrift.
 set(THRIFT_PYTHON_PYPI_VERSION ""
     CACHE STRING "Build the fbthrift wheel for PyPI, with this version.")
 set(_pypi_version "")
@@ -814,16 +816,13 @@ if (THRIFT_PYTHON_PYPI_VERSION)
   set(_repaired_wheel_dir
       "${_cybld}/dist_self_contained-pypi-${THRIFT_PYTHON_PYPI_VERSION}")
   set(_bdist_wheel_options --dist-dir "${_wheel_dir}")
-  configure_file("${PROJECT_SOURCE_DIR}/LICENSE" "${_cybld}/LICENSE" COPYONLY)
   configure_file(PYPI_README.md "${_cybld}/PYPI_README.md" COPYONLY)
   # The bindings need generated code, so this target is already built by then.
   set(_wheel_compiler "$<TARGET_FILE:${THRIFT_COMPILER}>")
   # folly has debug info even in a Release build.
   set(_auditwheel_strip --strip)
-else ()
-  # A build for PyPI may have left it, and setuptools would pick it up.
-  file(REMOVE "${_cybld}/LICENSE")
 endif ()
+configure_file("${PROJECT_SOURCE_DIR}/LICENSE" "${_cybld}/LICENSE" COPYONLY)
 add_custom_command(
   TARGET thrift_python_and_py3_bindings
   COMMAND

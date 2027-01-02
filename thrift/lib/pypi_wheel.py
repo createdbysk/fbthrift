@@ -25,17 +25,19 @@ from setuptools.command.build_py import build_py
 
 # These import generated modules, such as apache.thrift.type, that the CMake
 # build does not produce, so nobody could import them.
-UNAVAILABLE_PACKAGES = ("thrift.python.any", "thrift.python.schema")
-UNAVAILABLE_MODULES = (
+UNAVAILABLE = (
+    "thrift.python.any",
+    "thrift.python.schema",
     "apache.thrift.metadata.builders",
     "thrift.py3.metadata",
     "thrift.python.conformance.any_registry",
 )
 
 
-def is_available(module: str) -> bool:
-    package = module.rpartition(".")[0]
-    return module not in UNAVAILABLE_MODULES and package not in UNAVAILABLE_PACKAGES
+def is_available(name: str) -> bool:
+    """Whether a package or module can go in the wheel."""
+    parent = name.rpartition(".")[0]
+    return name not in UNAVAILABLE and parent not in UNAVAILABLE
 
 
 class BuildAvailablePy(build_py):
@@ -46,6 +48,13 @@ class BuildAvailablePy(build_py):
             (parent, name, path)
             for parent, name, path in super().find_package_modules(package, package_dir)
             if is_available(f"{parent}.{name}")
+        ]
+
+    def find_data_files(self, package: str, src_dir: str) -> list[str]:
+        return [
+            path
+            for path in super().find_data_files(package, src_dir)
+            if is_available(f"{package}.{Path(path).stem}")
         ]
 
 
@@ -74,7 +83,6 @@ class SetupOptions(TypedDict):
     name: str
     version: str
     packages: list[str]
-    exclude_package_data: dict[str, list[str]]
     scripts: list[str]
     cmdclass: dict[str, type[Command]]
     description: str
@@ -95,12 +103,10 @@ def setup_options(
     path of the Thrift compiler. CMake puts LICENSE in the working directory.
     """
     return {
-        # Apache Thrift owns the name "thrift" on PyPI. The import package is
-        # still thrift.
+        # Apache Thrift owns the name "thrift" on PyPI.
         "name": "fbthrift",
         "version": version,
-        "packages": [p for p in packages if p not in UNAVAILABLE_PACKAGES],
-        "exclude_package_data": {"thrift.py3": ["metadata.pyi"]},
+        "packages": packages,
         "scripts": [compiler],
         "cmdclass": {
             "build_py": BuildAvailablePy,
@@ -115,8 +121,6 @@ def setup_options(
         "python_requires": f"=={python}.*",
         "url": "https://github.com/meta/fbthrift",
         "classifiers": [
-            "Development Status :: 4 - Beta",
-            "Intended Audience :: Developers",
             "Operating System :: POSIX :: Linux",
             f"Programming Language :: Python :: {python}",
             "Programming Language :: Python :: Implementation :: CPython",

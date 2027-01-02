@@ -2,8 +2,7 @@
 
 Thrift is a serialization and RPC framework for communication between services.
 You describe your data and services in a `.thrift` file, and the compiler
-generates the code. Most services at Meta use Thrift for RPC, and some storage
-systems use it to store records on disk.
+generates the code.
 
 fbthrift is Meta's fork of Thrift. It is not a distribution of
 [Apache Thrift](https://thrift.apache.org/). Meta released it as open source in
@@ -50,13 +49,9 @@ print(deserialize(Item, data))
 
 ## Before you install
 
-- **Do not install it next to Apache Thrift.** Both packages install a module
-  named `thrift`, so whichever comes second overwrites part of the other. Use
-  separate virtual environments.
-- **It is for Linux on x86-64** with glibc 2.28 or later.
-- **Generate your code again after an upgrade.** The compiler and the runtime
-  are made for each other, so use both from the same release.
-- `thrift.python.any` and `thrift.python.schema` are not included yet.
+- fbthrift and Apache Thrift do not work side by side in one environment.
+- This wheel runs on Linux x86-64.
+- APIs can change in any release. Pin a version, and generate your code again
+  after each upgrade.
 
-fbthrift is licensed under Apache 2.0. The wheel also bundles other open-source
-libraries.
+License: Apache 2.0
